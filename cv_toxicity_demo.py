@@ -231,6 +231,7 @@ def make_figure(res_clean, schemes, tab, loco):
                          "savefig.dpi": 400, "savefig.bbox": "tight"})
     fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.9))
 
+    # a: the split changes the score
     ax = axes[0]
     vals = [res_clean[k]["MCC"] for k in schemes]
     ax.bar(range(3), vals, color=[GREY, TEAL, CORAL], width=0.62)
@@ -242,23 +243,8 @@ def make_figure(res_clean, schemes, tab, loco):
     ax.set_ylim(0, 0.68)
     ax.set_title("Stricter splits, lower scores")
 
+    # b: the pooled score hides a per-class failure
     ax = axes[1]
-    feats = ["logP", "MW", "HBD", "use_biocide"]
-    clean_v = [0 if pd.isna(tab.loc[f, "clean / by compound"])
-               else tab.loc[f, "clean / by compound"] for f in feats]
-    leak_v = [tab.loc[f, "leaky / by compound"] for f in feats]
-    yy = np.arange(len(feats))
-    ax.barh(yy + 0.19, clean_v, height=0.36, color=TEAL, label="descriptors only")
-    ax.barh(yy - 0.19, leak_v, height=0.36, color=CORAL, label="+ use category")
-    ax.set_yticks(yy)
-    ax.set_yticklabels(feats)
-    ax.invert_yaxis()
-    ax.set_xlim(0, 0.142)
-    ax.set_xlabel("drop in balanced accuracy")
-    ax.legend(loc="lower right")
-    ax.set_title("The leak displaces lipophilicity")
-
-    ax = axes[2]
     SHORT = {"nitroaromatic": "nitroarom.", "aromatic_amine": "arom. amine",
              "chlorophenol": "chlorophenol", "organophosphate": "organophosph.",
              "aliphatic_alcohol": "alcohol", "pyrethroid": "pyrethroid"}
@@ -275,6 +261,23 @@ def make_figure(res_clean, schemes, tab, loco):
     ax.set_ylim(0.33, 0.78)
     ax.set_title("Per class, near chance")
     ax.legend(loc="upper left")
+
+    # c: the leak displaces the real driver
+    ax = axes[2]
+    feats = ["logP", "MW", "HBD", "use_biocide"]
+    clean_v = [0 if pd.isna(tab.loc[f, "clean / by compound"])
+               else tab.loc[f, "clean / by compound"] for f in feats]
+    leak_v = [tab.loc[f, "leaky / by compound"] for f in feats]
+    yy = np.arange(len(feats))
+    ax.barh(yy + 0.19, clean_v, height=0.36, color=TEAL, label="descriptors only")
+    ax.barh(yy - 0.19, leak_v, height=0.36, color=CORAL, label="+ use category")
+    ax.set_yticks(yy)
+    ax.set_yticklabels(feats)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 0.142)
+    ax.set_xlabel("drop in balanced accuracy")
+    ax.legend(loc="lower right")
+    ax.set_title("The leak displaces lipophilicity")
 
     for ax, letter in zip(axes, "abc"):
         ax.text(-0.18, 1.02, letter, transform=ax.transAxes,
