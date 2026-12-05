@@ -174,9 +174,10 @@ def main():
     print("\n" + "=" * 70)
     print("EFFECT OF THE LEAKY FEATURE (use_category)")
     print("=" * 70)
+    res_leak = {}
     for name, (sp, g) in schemes.items():
-        b = scores(*out_of_fold(data, sp, g, True))["MCC"]
-        a = res_clean[name]["MCC"]
+        res_leak[name] = scores(*out_of_fold(data, sp, g, True))
+        b, a = res_leak[name]["MCC"], res_clean[name]["MCC"]
         print(f"{name:24s} MCC {a:.3f} -> {b:.3f}  ({b - a:+.3f})")
 
     sk = StratifiedKFold(5, shuffle=True, random_state=0)
@@ -216,12 +217,12 @@ def main():
     print(loco.to_string(index=False))
     loco.to_csv(OUT / "loco_per_class.csv", index=False)
 
-    make_figure(res_clean, schemes, tab, loco)
+    make_figure(res_clean, res_leak, schemes, tab, loco)
     print(f"\nWritten to {OUT}: tox_synthetic_dataset.csv, loco_per_class.csv, "
           f"cv_strategies.png")
 
 
-def make_figure(res_clean, schemes, tab, loco):
+def make_figure(res_clean, res_leak, schemes, tab, loco):
     TEAL, CORAL, GREY = "#2A7F8E", "#D1603D", "#9A9A9A"
     plt.rcParams.update({"font.size": 9, "axes.labelsize": 9, "axes.titlesize": 9,
                          "xtick.labelsize": 7, "ytick.labelsize": 7,
@@ -229,18 +230,30 @@ def make_figure(res_clean, schemes, tab, loco):
                          "axes.spines.top": False, "axes.spines.right": False,
                          "axes.titlelocation": "left", "figure.dpi": 400,
                          "savefig.dpi": 400, "savefig.bbox": "tight"})
-    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.9))
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 3.0))
 
-    # a: the split changes the score
+    # a: the split changes the score, and the leak only pays under the strictest
     ax = axes[0]
-    vals = [res_clean[k]["MCC"] for k in schemes]
-    ax.bar(range(3), vals, color=[GREY, TEAL, CORAL], width=0.62)
-    for i, v in enumerate(vals):
-        ax.text(i, v + 0.025, f"{v:.2f}", ha="center", fontsize=8)
-    ax.set_xticks(range(3))
+    clean = [res_clean[k]["MCC"] for k in schemes]
+    leaky = [res_leak[k]["MCC"] for k in schemes]
+    xx = np.arange(3)
+    ax.bar(xx - 0.21, clean, width=0.34, color=TEAL, label="descriptors only")
+    ax.bar(xx + 0.21, leaky, width=0.34, color=CORAL, label="+ use category")
+    for i in range(3):
+        # where the two bars are nearly equal, stagger the labels so they do
+        # not collide; otherwise put each above its own bar
+        if abs(clean[i] - leaky[i]) < 0.05:
+            top = max(clean[i], leaky[i])
+            y_clean, y_leaky = top + 0.022, top + 0.075
+        else:
+            y_clean, y_leaky = clean[i] + 0.022, leaky[i] + 0.022
+        ax.text(i - 0.21, y_clean, f"{clean[i]:.3f}", ha="center", fontsize=7)
+        ax.text(i + 0.21, y_leaky, f"{leaky[i]:.3f}", ha="center", fontsize=7)
+    ax.set_xticks(xx)
     ax.set_xticklabels(["Random\n(rows)", "By\ncompound", "Leave-one-\nclass-out"])
     ax.set_ylabel("MCC (pooled out-of-fold)")
-    ax.set_ylim(0, 0.68)
+    ax.set_ylim(0, 0.72)
+    ax.legend(loc="upper right", bbox_to_anchor=(1.12, 1.0))
     ax.set_title("Stricter splits, lower scores")
 
     # b: the pooled score hides a per-class failure
@@ -249,8 +262,8 @@ def make_figure(res_clean, schemes, tab, loco):
              "chlorophenol": "chlorophenol", "organophosphate": "organophosph.",
              "aliphatic_alcohol": "alcohol", "pyrethroid": "pyrethroid"}
     xx = np.arange(len(loco))
-    ax.plot(xx, loco.bal_acc_clean, "o-", color=TEAL, ms=5, label="descriptors only")
-    ax.plot(xx, loco.bal_acc_leaky, "s--", color=CORAL, ms=5, label="+ use category")
+    ax.plot(xx, loco.bal_acc_clean, "o-", color=TEAL, ms=5)
+    ax.plot(xx, loco.bal_acc_leaky, "s--", color=CORAL, ms=5)
     ax.axhline(0.5, color=GREY, lw=0.9, ls=":")
     ax.text(4.55, 0.437, "chance", color=GREY, fontsize=7, ha="left")
     ax.set_xticks(xx)
@@ -260,7 +273,6 @@ def make_figure(res_clean, schemes, tab, loco):
     ax.set_ylabel("balanced accuracy")
     ax.set_ylim(0.33, 0.78)
     ax.set_title("Per class, near chance")
-    ax.legend(loc="upper left")
 
     # c: the leak displaces the real driver
     ax = axes[2]
@@ -269,14 +281,13 @@ def make_figure(res_clean, schemes, tab, loco):
                else tab.loc[f, "clean / by compound"] for f in feats]
     leak_v = [tab.loc[f, "leaky / by compound"] for f in feats]
     yy = np.arange(len(feats))
-    ax.barh(yy + 0.19, clean_v, height=0.36, color=TEAL, label="descriptors only")
-    ax.barh(yy - 0.19, leak_v, height=0.36, color=CORAL, label="+ use category")
+    ax.barh(yy + 0.19, clean_v, height=0.36, color=TEAL)
+    ax.barh(yy - 0.19, leak_v, height=0.36, color=CORAL)
     ax.set_yticks(yy)
     ax.set_yticklabels(feats)
     ax.invert_yaxis()
-    ax.set_xlim(0, 0.142)
+    ax.set_xlim(0, 0.115)
     ax.set_xlabel("drop in balanced accuracy")
-    ax.legend(loc="lower right")
     ax.set_title("The leak displaces lipophilicity")
 
     for ax, letter in zip(axes, "abc"):
